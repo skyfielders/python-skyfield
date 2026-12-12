@@ -9,7 +9,7 @@ from numpy import (
     nan, ndarray, nonzero, pi, rollaxis, searchsorted, sin, where, zeros_like,
 
 )
-from time import strftime, struct_time
+from time import strftime
 from ._compatibility import interp
 from .constants import ASEC2RAD, B1950, DAY_S, T0, tau
 from .curvelib import Splines, build_spline_given_ends
@@ -232,14 +232,6 @@ class Timescale(object):
         return calendar_tuple(whole, fraction, self.julian_calendar_cutoff)
 
     def _strftime(self, format, jd, fraction, seconds_bump=None):
-        # Python forces an unhappy choice upon us: either use the faster
-        # time.strftime() and lose support for '%f', or use the slower
-        # datetime.strftime() and crash if years are negative.  We take the
-        # first option, but then patch '%f' support back in by secretly
-        # passing the microseconds string as the time zone name.  After all,
-        # the routines supported by this function never use time zones.
-        # What could go wrong?
-
         offset, ms = _strftime_offset_seconds(format)
         fraction = fraction + offset / DAY_S
         year, month, day, hour, minute, second = self._cal(jd, fraction)
@@ -256,28 +248,8 @@ class Timescale(object):
         else:
             yday = z
 
-        if ms:
-            format = format[:ms.start()] + '%Z' + format[ms.end():]
-            second = (second * 1e6).astype(int)
-            second, usec = divmod(second, 1000000)
-            if seconds_bump is not None:
-                second += seconds_bump
-            if getattr(jd, 'ndim', 0):
-                u = ['%06d' % u for u in usec]
-                tup = (year, month, day, hour, minute, second,
-                       weekday, yday, z, u)
-                return [strftime(format, struct_time(t)) for t in zip(*tup)]
-            u = '%06d' % usec
-            tup = year, month, day, hour, minute, second, weekday, yday, z, u
-            return strftime(format, struct_time(tup))
-        else:
-            second = second.astype(int)
-            if seconds_bump is not None:
-                second += seconds_bump
-            tup = year, month, day, hour, minute, second, weekday, yday, z
-            if getattr(jd, 'ndim', 0):
-                return [strftime(format, item) for item in zip(*tup)]
-            return strftime(format, tup)
+        return _strftime(format, year, month, day, hour, minute, second,
+                         weekday, yday, ms, seconds_bump)
 
     def _utc_jd(self, whole, fraction):
         # Switch from days to seconds.
@@ -1249,30 +1221,27 @@ def _strftime_offset_seconds(format):
     return offset, uses_ms
 
 def _strftime(format, year, month, day, hour, minute, second,
-              weekday, yday, uses_ms):
+              weekday, yday, uses_ms, seconds_bump=None):
     zero = year * 0
-
-    # TODO: avoid computing yday if this is false:
-    #_format_uses_day_of_year(format)
-
     if uses_ms:
-        format = format[:uses_ms.start()] + '%Z' + format[uses_ms.end():]
-        second = (second * 1e6).astype(int)
-        second, usec = divmod(second, 1000000)
-        if getattr(year, 'ndim', 0):
-            u = ['%06d' % u for u in usec]
-            tup = (year, month, day, hour, minute, second,
-                   weekday, yday, zero, u)
-            return [strftime(format, struct_time(t)) for t in zip(*tup)]
-        u = '%06d' % usec
-        tup = year, month, day, hour, minute, second, weekday, yday, zero, u
-        return strftime(format, struct_time(tup))
+        second, usec = divmod((second * 1e6).astype(int), 1000000)
     else:
         second = second.astype(int)
-        tup = year, month, day, hour, minute, second, weekday, yday, zero
+    if seconds_bump is not None:
+        second += seconds_bump
+    tup = year, month, day, hour, minute, second, weekday, yday, zero
+
+    if uses_ms:
+        # Insert microseconds directly: Windows strftime() ignores tm_zone.
+        before, after = format[:uses_ms.start()], format[uses_ms.end():]
         if getattr(year, 'ndim', 0):
-            return [strftime(format, item) for item in zip(*tup)]
-        return strftime(format, tup)
+            return [strftime(before + '%06d' % u + after, item)
+                    for item, u in zip(zip(*tup), usec)]
+        return strftime(before + '%06d' % usec + after, tup)
+    if getattr(year, 'ndim', 0):
+        return [strftime(format, item) for item in zip(*tup)]
+    return strftime(format, tup)
+
 
 def _upgrade_datetime_exception(args, e):
     year, month, day, hour, minute, second, micro, zone = args
