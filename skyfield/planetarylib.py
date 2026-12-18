@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """Open a BPC file, read its angles, and produce rotation matrices."""
 
-from numpy import array, cos, nan, sin
+from numpy import array, broadcast_arrays, cos, empty, nan, ones, sin
 from jplephem.pck import DAF, PCK
-from .constants import ASEC2RAD, AU_KM, DAY_S, tau
+from .constants import ASEC2RAD, AU_KM, DAY_S, T0, tau
 from .data import text_pck
 from .functions import _T, mxv, mxm, mxmxm, rot_x, rot_y, rot_z
 from .units import Angle, Distance
@@ -131,7 +131,13 @@ class PlanetaryConstants(object):
         if segment is None:
             raise LookupError('you have not yet loaded a binary PCK file that'
                               ' has a segment for frame {0}'.format(integer))
-        assert segment.frame == 1  # base frame should be ITRF/J2000
+        if _segment is None:
+            segments = [s for s in self._segment_list if s.body == integer]
+            # Respect existing workarounds that pin an earlier segment
+            # by hand in _segment_map (see issue #960).
+            if len(segments) > 1 and segments[-1] is segment:
+                return _MultiSegmentFrame(center, segments, matrix)
+        _check_base_frame(segment)
         return Frame(center, segment, matrix)
 
     def build_latlon_degrees(self, frame, latitude_degrees, longitude_degrees,
@@ -164,9 +170,14 @@ class Frame(object):
         self._segment = segment
         self._matrix = matrix
 
+    def _compute(self, t, derivative):
+        if derivative:
+            return self._segment.compute(t.whole, t.tdb_fraction, True)
+        return self._segment.compute(t.tdb, 0.0, False)
+
     def rotation_at(self, t):
         """Return the rotation matrix for this frame at time ``t``."""
-        ra, dec, w = self._segment.compute(t.tdb, 0.0, False)
+        ra, dec, w = self._compute(t, False)
         R = mxm(rot_z(-w), mxm(rot_x(-dec), rot_z(-ra)))
         if self._matrix is not None:
             R = mxm(self._matrix, R)
@@ -178,7 +189,7 @@ class Frame(object):
         The rate matrix returned is in units of angular motion per day.
 
         """
-        components, rates = self._segment.compute(t.whole, t.tdb_fraction, True)
+        components, rates = self._compute(t, True)
         ra, dec, w = components
         radot, decdot, wdot = rates
 
@@ -207,6 +218,59 @@ class Frame(object):
             dRdt = mxm(self._matrix, dRdt)
 
         return R, dRdt * DAY_S
+
+def _check_base_frame(segment):
+    if segment.frame != 1:
+        raise ValueError('only PCK segments relative to J2000 are supported')
+
+class _MultiSegmentFrame(Frame):
+    """A frame whose binary PCK segments can cover different dates."""
+
+    def __init__(self, center, segments, matrix):
+        Frame.__init__(self, center, segments[-1], matrix)
+        self._segments = segments
+
+    def _compute(self, t, derivative):
+        whole, fraction = t.whole, t.tdb_fraction
+        seconds = (whole - T0) * DAY_S
+        extra = fraction * DAY_S
+
+        def covers(s):
+            # Subtract each boundary before adding the fractional day.
+            # Even TDB seconds since J2000 can lose microseconds here.
+            return ((seconds - s.initial_second + extra >= 0.0)
+                    & (seconds - s.final_second + extra <= 0.0))
+
+        message = 'no binary PCK segment for frame {} covers the requested time'
+        # SPICE gives later segments (and later files) priority.
+        if not t.shape:
+            for s in reversed(self._segments):
+                if covers(s):
+                    _check_base_frame(s)
+                    return s.compute(whole, fraction, derivative)
+            raise ValueError(message.format(self._segments[0].body))
+
+        whole, fraction = broadcast_arrays(whole, fraction)
+        pending = ones(whole.shape, dtype=bool)
+        angles = empty((3,) + whole.shape)
+        if derivative:
+            rates = empty(angles.shape)
+        for s in reversed(self._segments):
+            mask = pending & covers(s)
+            if not mask.any():
+                continue
+            _check_base_frame(s)
+            result = s.compute(whole[mask], fraction[mask], derivative)
+            if derivative:
+                angles[:, mask], rates[:, mask] = result
+            else:
+                angles[:, mask] = result
+            pending[mask] = False
+            if not pending.any():
+                break
+        if pending.any():
+            raise ValueError(message.format(self._segments[0].body))
+        return (angles, rates) if derivative else angles
 
 class PlanetTopos(VectorFunction):
     """Location that rotates with the surface of another Solar System body.

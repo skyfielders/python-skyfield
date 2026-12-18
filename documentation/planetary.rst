@@ -17,14 +17,21 @@ Skyfield can:
   describing the axis and rotation of a body and,
   thus, the orientation of that body’s surface in space.
 
-* Load a ``.bcp`` binary array
-  that provides the same information but in binary form.
+* Load a binary planetary constants kernel (``.bpc``)
+  that supplies a body’s orientation over time.
+  A frame can draw on several segments, as with the Moon’s
+  ``moon_pa_de440_200625.bpc``.
+  At each date, the last segment covering that date takes priority,
+  with later files taking priority over earlier ones.
+  If any date falls outside all the segments of a multi-segment frame,
+  Skyfield raises ``ValueError``.
+  Load all kernels before building the frame.
 
 * Compute the position of a location on a body’s surface
   relative to that body’s center,
   given (1) a Solar System body
   that’s spherical
-  and whose orientation is defined by a data series in a ``.bcp`` file
+  and whose orientation is defined by a data series in a ``.bpc`` file
   (the Moon is a good example),
   and (2) the latitude and longitude of the position.
   This allows the user

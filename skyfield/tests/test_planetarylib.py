@@ -289,3 +289,81 @@ def test_unloaded_bpc():
             'you have not yet loaded a binary PCK file'
             ' that has a segment for frame 31006'
         )
+
+# Two segments for one frame, like moon_pa_de440_200625.bpc.  Give the
+# segments distinct angles and rates so the tests can tell which won.
+
+class _Segment(object):
+    body = 31006
+    frame = 1
+
+    def __init__(self, start, end, value):
+        self.initial_second = start
+        self.final_second = end
+        self.value = value
+
+    def compute(self, whole, fraction, derivative):
+        z = whole * 0.0
+        angles = np.array([z, z, z + self.value])
+        if derivative:
+            return angles, angles / DAY_S
+        return angles
+
+def _two_segments(left_end=0.0, right_start=0.0):
+    pc = PlanetaryConstants()
+    pc.read_text(load('moon_080317.tf'))
+    a = _Segment(left_end - DAY_S, left_end, 0.1)
+    b = _Segment(right_start, right_start + DAY_S, 0.2)
+    pc._segment_list.extend([a, b])
+    pc._segment_map[a.body] = b
+    return pc, a, b
+
+def test_binary_pck_shared_boundary():
+    ts = load.timescale()
+    pc, a, b = _two_segments()
+    frame = pc.build_frame_named('MOON_PA_DE421')
+    for day, segment in [(-1, a), (-0.1, a), (0, b), (1, b)]:
+        t = ts.tdb_jd(T0 + day)
+        expected = pc.build_frame(a.body, _segment=segment)
+        assert np.allclose(frame.rotation_at(t), expected.rotation_at(t))
+
+def test_binary_pck_overlap_and_mixed_dates():
+    ts = load.timescale()
+    pc, a, b = _two_segments(100.0, -100.0)
+    frame = pc.build_frame_named('MOON_ME_DE421')
+    t = ts.tdb_jd(T0 + np.array([0.5, -0.5, 0.0, -0.5]))
+    R, V = frame.rotation_and_rate_at(t)
+    assert np.array_equal(R, frame.rotation_at(t))
+    for i, segment in enumerate([b, a, b, a]):
+        expected = pc.build_frame(31007, _segment=segment)
+        r, v = expected.rotation_and_rate_at(t[i])
+        assert np.allclose(R[:, :, i], r, rtol=0, atol=1e-15)
+        assert np.allclose(V[:, :, i], v, rtol=0, atol=1e-15)
+
+def test_binary_pck_gap():
+    ts = load.timescale()
+    pc, a, b = _two_segments(-1.0, 1.0)
+    frame = pc.build_frame_named('MOON_PA_DE421')
+    for day in (0.0, 2.0, [-0.5, 0.0, 0.5]):
+        t = ts.tdb_jd(T0 + np.array(day))
+        with np.testing.assert_raises(ValueError):
+            frame.rotation_at(t)
+        with np.testing.assert_raises(ValueError):
+            frame.rotation_and_rate_at(t)
+
+def test_binary_pck_split_dates():
+    ts = load.timescale()
+    boundary = 13447252800.0  # DE440 changeover, JD 2607184.5
+    pc, a, b = _two_segments(boundary, boundary)
+    frame = pc.build_frame_named('MOON_PA_DE421')
+    t = ts.tdb_jd(2607184.0, 0.5 + np.array([-1e-7, 0, 1e-7]) / DAY_S)
+    R = frame.rotation_at(t)
+    assert np.allclose(R[0, 0], np.cos([0.1, 0.2, 0.2]), rtol=0, atol=1e-15)
+
+def test_binary_pck_explicit_segment():
+    pc, a, b = _two_segments()
+    t = load.timescale().tdb_jd(T0)
+    pc._segment_map[a.body] = a  # Workaround from issue #960.
+    frame = pc.build_frame_named('MOON_PA_DE421')
+    assert np.array_equal(frame.rotation_at(t),
+                          pc.build_frame(a.body, _segment=a).rotation_at(t))
