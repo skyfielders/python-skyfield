@@ -210,6 +210,15 @@ def test_tdb_fraction_loses_no_precision(ts):
     assert t.whole == 2459008.0
     assert t.tdb_fraction == 0.0123456789
 
+def test_tdb_calendar_exact_midnights(ts):
+    # Even picoseconds of round-off can lose DE440 coverage at the
+    # first midnight or select the wrong segment at the shared one.
+    dates = [(1549, 12, 31), (2426, 2, 16)]
+    times = ts.tdb(*zip(*dates))
+    for i, jd in enumerate([2287184.5, 2607184.5]):
+        for t in ts.tdb(*dates[i]), times[i]:
+            assert (t.whole - jd) + t.tdb_fraction == 0.0
+
 def test_tai_seconds_preserve_10_decimal_places_in_calendar_seconds(ts):
     t = ts.tai(2020, 6, 7, 2, 2, 12.0123456789)
     c = t.tai_calendar()
