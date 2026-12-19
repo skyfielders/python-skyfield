@@ -303,6 +303,10 @@ class _Segment(object):
         self.value = value
 
     def compute(self, whole, fraction, derivative):
+        # Check the conversion to seconds used by jplephem.
+        seconds = (whole - T0) * DAY_S
+        assert np.all(fraction * DAY_S >= self.initial_second - seconds)
+        assert np.all(fraction * DAY_S <= self.final_second - seconds)
         z = whole * 0.0
         angles = np.array([z, z, z + self.value])
         if derivative:
@@ -359,6 +363,34 @@ def test_binary_pck_split_dates():
     t = ts.tdb_jd(2607184.0, 0.5 + np.array([-1e-7, 0, 1e-7]) / DAY_S)
     R = frame.rotation_at(t)
     assert np.allclose(R[0, 0], np.cos([0.1, 0.2, 0.2]), rtol=0, atol=1e-15)
+
+def test_binary_pck_float32_midnights():
+    # These DE440 dates are exactly representable, even as float32.
+    ts = load.timescale()
+    stop = 2688976.5
+    boundary = (stop - T0 - 1.0) * DAY_S
+    pc, a, b = _two_segments(boundary, boundary)
+    frame = pc.build_frame_named('MOON_PA_DE421')
+    jd = np.array([stop - 2.0, stop - 1.0, stop], dtype=np.float32)
+    for dates in (jd, jd[-1]):
+        t = ts.tdb_jd(dates)
+        expected = ts.tdb_jd(dates.astype(float))
+        for method in frame.rotation_at, frame.rotation_and_rate_at:
+            assert np.array_equal(method(t), method(expected))
+
+def test_binary_pck_fractional_endpoint():
+    ts = load.timescale()
+    end, start = 43200.25, 43200.3125
+    pc, a, b = _two_segments(end, start)
+    frame = pc.build_frame_named('MOON_PA_DE421')
+    # Multiplying either fractional day by DAY_S rounds into the gap.
+    for fraction, toward in [(end / DAY_S, 1.0), (start / DAY_S, 0.0)]:
+        t = ts.tdb_jd(T0, fraction)
+        gap = ts.tdb_jd(T0, np.nextafter(fraction, toward))
+        for method in frame.rotation_at, frame.rotation_and_rate_at:
+            method(t)
+            with np.testing.assert_raises(ValueError):
+                method(gap)
 
 def test_binary_pck_explicit_segment():
     pc, a, b = _two_segments()

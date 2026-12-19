@@ -359,8 +359,9 @@ class Timescale(object):
         if jd is not None:
             return self.tdb_jd(jd)  # deprecate someday
         whole, fraction = self._jd(year, month, day, hour, minute, second)
-        jd = whole + fraction  # TODO: why do tests break if we pass separately
-        return Time(self, jd, - tdb_minus_tt(jd) / DAY_S)
+        # Keep the historical Julian date, but cache its TDB fraction
+        # so a round trip through TT cannot move a PCK boundary date.
+        return self.tdb_jd(whole + fraction, 0.0)
 
     def tdb_jd(self, jd, fraction=None):
         """Build a `Time` from a Barycentric Dynamical Time Julian date."""

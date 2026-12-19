@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Open a BPC file, read its angles, and produce rotation matrices."""
 
-from numpy import array, broadcast_arrays, cos, empty, nan, ones, sin
+from numpy import (array, asarray, broadcast_arrays, cos, empty, inf, nan,
+                   nextafter, ones, result_type, sin, where)
 from jplephem.pck import DAF, PCK
 from .constants import ASEC2RAD, AU_KM, DAY_S, T0, tau
 from .data import text_pck
@@ -231,23 +232,39 @@ class _MultiSegmentFrame(Frame):
         self._segments = segments
 
     def _compute(self, t, derivative):
+        # In float32 even an exact midnight can lose minutes when
+        # converted to seconds, both here and inside segment.compute().
         whole, fraction = t.whole, t.tdb_fraction
+        dtype = result_type(whole, fraction, float)
+        whole, fraction = asarray(whole, dtype), asarray(fraction, dtype)
         seconds = (whole - T0) * DAY_S
-        extra = fraction * DAY_S
 
         def covers(s):
-            # Subtract each boundary before adding the fractional day.
-            # Even TDB seconds since J2000 can lose microseconds here.
-            return ((seconds - s.initial_second + extra >= 0.0)
-                    & (seconds - s.final_second + extra <= 0.0))
+            # Express each boundary in the same fractional days as the
+            # input.  Multiplying back to seconds can round into a gap.
+            return ((fraction >= (s.initial_second - seconds) / DAY_S)
+                    & (fraction <= (s.final_second - seconds) / DAY_S))
+
+        def compute(s, whole, fraction):
+            _check_base_frame(s)
+            # Only after selection, guard against jplephem multiplying
+            # the fraction back into seconds and rounding outside the
+            # segment.  Move only such endpoints one step inward.
+            seconds = (whole - T0) * DAY_S
+            extra = fraction * DAY_S
+            early = extra < s.initial_second - seconds
+            late = extra > s.final_second - seconds
+            if (early | late).any():
+                toward = where(early, inf, where(late, -inf, fraction))
+                fraction = nextafter(fraction, toward)
+            return s.compute(whole, fraction, derivative)
 
         message = 'no binary PCK segment for frame {} covers the requested time'
         # SPICE gives later segments (and later files) priority.
         if not t.shape:
             for s in reversed(self._segments):
                 if covers(s):
-                    _check_base_frame(s)
-                    return s.compute(whole, fraction, derivative)
+                    return compute(s, whole, fraction)
             raise ValueError(message.format(self._segments[0].body))
 
         whole, fraction = broadcast_arrays(whole, fraction)
@@ -259,8 +276,7 @@ class _MultiSegmentFrame(Frame):
             mask = pending & covers(s)
             if not mask.any():
                 continue
-            _check_base_frame(s)
-            result = s.compute(whole[mask], fraction[mask], derivative)
+            result = compute(s, whole[mask], fraction[mask])
             if derivative:
                 angles[:, mask], rates[:, mask] = result
             else:
