@@ -62,6 +62,36 @@ feel free to create one where you put time files,
 another for ephemeris files, and a third for Earth satellite TLEs,
 if that makes it easier for you to keep everything organized!
 
+Preparing data for an offline run
+=================================
+
+If the computer running your program will not have Internet access,
+download the ephemeris you need beforehand
+(see :doc:`planets`)
+and copy the ``.bsp`` file to that computer.
+For example, copy ``de421.bsp`` into a ``skyfield-data`` directory
+inside the directory from which you run this example::
+
+   from skyfield.api import load, load_file
+
+   ts = load.timescale(builtin=True)
+   t = ts.utc(2025, 1, 1)
+   planets = load_file('skyfield-data/de421.bsp')
+   try:
+       moon = planets['earth'].at(t).observe(planets['moon'])
+       ra, dec, distance = moon.radec()
+       print(ra, dec)
+   finally:
+       planets.close()
+
+``load_file()`` opens the exact local file path.
+If it is missing, you get a file error rather than a download.
+By contrast, ``load('de421.bsp')`` will download the file
+if it is not already in the loader's directory.
+``load.timescale(builtin=True)`` uses the timescale data bundled with Skyfield.
+If your program also uses more recent Earth-orientation data
+or downloaded satellite elements, prepare those input files separately.
+
 Turning off the progress bar
 ============================
 
