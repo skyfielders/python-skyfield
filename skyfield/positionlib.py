@@ -647,7 +647,7 @@ class ICRF(object):
         r = distance.au
         p = from_spherical(r, alt, az)
         p = einsum('ji...,j...->i...', R, p)
-        return Apparent(p)
+        return Apparent(p, t=self.t, center=self.target)
 
 # For compatibility with my original name for the class.  Not an
 # important enough change to warrant a deprecation error for users, so:
