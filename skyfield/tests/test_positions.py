@@ -244,6 +244,17 @@ def test_hadec():
         ' elevation 5186.0 m target=301>'
     )
 
+def test_from_altaz_round_trip():
+    site = api.wgs84.latlon(37.57, 126.98)
+    t = api.load.timescale().utc(2024, 1, 1)
+    position = site.at(t).from_altaz(alt_degrees=25.0, az_degrees=135.0)
+
+    assert position.center is site
+    assert position.t is t
+    alt, az, _ = position.altaz()
+    assert abs(alt.degrees - 25.0) < 1e-10
+    assert abs(az.degrees - 135.0) < 1e-10
+
 # Test that the CIRS coordinate of the TIO is consistent with the Earth Rotation Angle
 # This is mostly an internal consistency check
 def test_cirs_era():
