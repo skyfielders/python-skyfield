@@ -4,7 +4,7 @@
 from __future__ import division
 
 from numpy import arcsin, byte
-from .constants import AU_KM, C_AUDAY, ERAD
+from .constants import AU_KM, C_AUDAY, ERAD, pi
 from .functions import angle_between, length_of
 from .searchlib import find_maxima
 from .relativity import add_aberration
@@ -90,7 +90,10 @@ def lunar_eclipses(start_time, end_time, eph):
     pi_s = ERAD / 1e3 / length_of(earth_to_sun)
     s_s = solar_radius_km / length_of(earth_to_sun)
 
-    closest_approach = angle_between(earth_to_sun, moon_to_earth)
+    # `y` is the angle between the aberrated direction of the Sun
+    # and the Moon, so the Moon's closest approach to the axis of
+    # the Earth's shadow is its supplement.
+    closest_approach = pi - y
     moon_radius = arcsin(moon_radius_km / length_of(moon_to_earth))
 
     # Use Danjon's method for calculating enlargement of Earth's shadow.

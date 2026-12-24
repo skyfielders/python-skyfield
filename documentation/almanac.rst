@@ -824,12 +824,12 @@ try looking it up online.
 
 .. testoutput::
 
-    closest_approach_radians  [0.00657921 0.01029097]
+    closest_approach_radians  [0.00656849 0.01028083]
     moon_radius_radians       [0.00485608 0.00435481]
     penumbra_radius_radians   [0.02278213 0.02077108]
-    penumbral_magnitude       [2.16831186 1.70327942]
+    penumbral_magnitude       [2.16941523 1.704444  ]
     umbra_radius_radians      [0.01332129 0.01161176]
-    umbral_magnitude          [1.19418911 0.65164729]
+    umbral_magnitude          [1.19529247 0.65281186]
 
 The first element in each of these sequences
 corresponds to the first eclipse we discovered above, on 2019-01-21,
