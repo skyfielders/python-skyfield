@@ -344,8 +344,9 @@ class Angle(Unit):
             places = 2
         if size >= 2:
             return '{0} values from {1} to {2}'.format(
-                len(v), _sfmt(fmt, v[0], places), _sfmt(fmt, v[-1], places))
-        return _sfmt(fmt, v, places)
+                len(v), _sfmt(fmt, _as_scalar(v[0]), places),
+                _sfmt(fmt, _as_scalar(v[-1]), places))
+        return _sfmt(fmt, _as_scalar(v), places)
 
     def __repr__(self):
         if self.radians.size == 0:
@@ -389,7 +390,7 @@ class Angle(Unit):
         shape = getattr(hours, 'shape', ())
         fmt = format.format  # `format()` method of `format` string
         if shape:
-            return [_sfmt(fmt, h, places) for h in hours]
+            return [_sfmt(fmt, _as_scalar(h), places) for h in hours]
         return _sfmt(fmt, hours, places)
 
     def dms(self, warn=True):
@@ -431,7 +432,7 @@ class Angle(Unit):
         fmt = format.format  # `format()` method of `format` string
         shape = getattr(degrees, 'shape', ())
         if shape:
-            return [_sfmt(fmt, d, places) for d in degrees]
+            return [_sfmt(fmt, _as_scalar(d), places) for d in degrees]
         return _sfmt(fmt, degrees, places)
 
     def to(self, unit):
@@ -503,6 +504,9 @@ def _sexagesimalize_to_int(value, places=0):
     n, seconds = divmod(n, 60)
     n, minutes = divmod(n, 60)
     return sign, n, minutes, seconds, fraction
+
+def _as_scalar(value):
+    return value.reshape(())[()] if getattr(value, 'ndim', 0) else value
 
 def _sfmt(fmt, value, places):
     """Decompose floating point `value` into sexagesimal, and format."""

@@ -54,6 +54,27 @@ def test_angle_scalar_strs():
     assert str(Angle(degrees=array(91), signed=True)) == '''+91deg 00' 00.0"'''
     assert str(Angle(hours=array(12))) == '''12h 00m 00.00s'''
 
+def test_angle_one_element_array_strs():
+    assert str(Angle(degrees=array([91]))) == '''91deg 00' 00.0"'''
+    assert str(Angle(degrees=[91.0], signed=True)) == '''+91deg 00' 00.0"'''
+    assert str(Angle(hours=array([-12.5]))) == '''-12h 30m 00.00s'''
+    assert repr(Angle(hours=[12.0])) == '''<Angle 12h 00m 00.00s>'''
+    assert str(Angle(degrees=[nan])) == 'nan'
+
+def test_angle_one_element_column_str():
+    assert str(Angle(degrees=[[91.0]])) == '''91deg 00' 00.0"'''
+
+def test_angle_one_element_column_dstr():
+    assert Angle(degrees=[[91.0]]).dstr() == ['''91deg 00' 00.0"''']
+
+def test_angle_column_str():
+    assert str(Angle(hours=[[1.0], [2.0]])) == (
+        '2 values from 01h 00m 00.00s to 02h 00m 00.00s')
+
+def test_angle_column_hstr():
+    assert Angle(hours=[[1.0], [2.0]]).hstr() == [
+        '01h 00m 00.00s', '02h 00m 00.00s']
+
 def test_angle_array_strs():
     h = Angle(hours=array([0.5, nan, -13]))
     d = Angle(degrees=h.degrees)
@@ -216,3 +237,25 @@ def test_converting_velocity_with_astropy():
     value2 = velocity.to(u.km / u.s)
     epsilon = 1e-6
     assert abs(value1 - value2.value) < epsilon
+
+
+def test_angle_masked_values():
+    import numpy as np
+
+    for shape in ((), (1,), (1, 1)):
+        value = np.ma.array(91.0, mask=True).reshape(shape)
+        for unit in ('degrees', 'hours'):
+            angle = Angle(**{unit: value})
+            for format_angle in (str, lambda a: a.dstr(warn=False),
+                                 lambda a: a.hstr(warn=False)):
+                with assert_raises(np.ma.MaskError):
+                    format_angle(angle)
+
+
+def test_angle_object_array_strs():
+    for unit in ('degrees', 'hours'):
+        angle = Angle(**{unit: array([91.0, 92.0], dtype=object)})
+        expected = Angle(**{unit: array([91.0, 92.0])})
+        assert str(angle) == str(expected)
+        assert angle.dstr(warn=False) == expected.dstr(warn=False)
+        assert angle.hstr(warn=False) == expected.hstr(warn=False)
