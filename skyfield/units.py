@@ -506,7 +506,7 @@ def _sexagesimalize_to_int(value, places=0):
 
 def _sfmt(fmt, value, places):
     """Decompose floating point `value` into sexagesimal, and format."""
-    value = value.item()
+    value = value.reshape(())[()]
     if isnan(value):
         return 'nan'
     sgn, h, m, s, fraction = _sexagesimalize_to_int(value, places)

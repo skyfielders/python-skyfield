@@ -237,3 +237,16 @@ def test_converting_velocity_with_astropy():
     value2 = velocity.to(u.km / u.s)
     epsilon = 1e-6
     assert abs(value1 - value2.value) < epsilon
+
+
+def test_angle_masked_values():
+    import numpy as np
+
+    for shape in ((), (1,), (1, 1)):
+        value = np.ma.array(91.0, mask=True).reshape(shape)
+        for unit in ('degrees', 'hours'):
+            angle = Angle(**{unit: value})
+            for format_angle in (str, lambda a: a.dstr(warn=False),
+                                 lambda a: a.hstr(warn=False)):
+                with assert_raises(np.ma.MaskError):
+                    format_angle(angle)
