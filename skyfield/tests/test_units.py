@@ -250,3 +250,12 @@ def test_angle_masked_values():
                                  lambda a: a.hstr(warn=False)):
                 with assert_raises(np.ma.MaskError):
                     format_angle(angle)
+
+
+def test_angle_object_array_strs():
+    for unit in ('degrees', 'hours'):
+        angle = Angle(**{unit: array([91.0, 92.0], dtype=object)})
+        expected = Angle(**{unit: array([91.0, 92.0])})
+        assert str(angle) == str(expected)
+        assert angle.dstr(warn=False) == expected.dstr(warn=False)
+        assert angle.hstr(warn=False) == expected.hstr(warn=False)
