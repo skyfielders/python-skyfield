@@ -4,7 +4,7 @@ import numpy as np
 
 from assay import assert_raises
 from skyfield.api import load
-from skyfield.searchlib import find_discrete, find_maxima
+from skyfield.searchlib import find_discrete, find_maxima, find_minima
 
 bump = 1e-5
 epsilon = 1e-10
@@ -32,6 +32,39 @@ def test_exception_if_step_days_is_missing():
     t0, t1 = make_t()
     with assert_raises(AttributeError, 'missing a "step_days" attribute'):
         find_discrete(t0, t1, f, epsilon)
+
+def test_searches_need_an_interior_sample():
+    t0, t1 = make_t()
+    def f(t):
+        raise AssertionError('search should check num before sampling')
+    f.step_days = 0.3
+    for search in find_discrete, find_maxima, find_minima:
+        with assert_raises(ValueError, 'num must be at least 3'):
+            search(t0, t1, f, num=2)
+
+def test_searches_stop_at_the_resolution_of_a_julian_date():
+    # At modern Julian dates, adjacent floats are more than epsilon apart.
+    ts = load.timescale()
+    t0, t1 = ts.tt_jd(2451545.0), ts.tt_jd(2451546.0)
+    target = 2451545.5
+    assert np.spacing(target) > epsilon
+
+    for search in find_discrete, find_maxima, find_minima:
+        calls = []
+
+        def f(t):
+            # Bound the work even if a regression stops the search converging.
+            calls.append(len(t))
+            assert len(calls) <= 16 and len(t) < 1000
+            if search is find_discrete:
+                return t.tt >= target
+            distance = abs(t.tt - target)
+            return distance if search is find_minima else -distance
+
+        f.step_days = 0.3
+        t, y = search(t0, t1, f, epsilon)
+        assert list(t.tt) == [target]
+        assert list(y) == ([1] if search is find_discrete else [0.0])
 
 def test_find_discrete_that_finds_nothing():
     t0, t1 = make_t()
