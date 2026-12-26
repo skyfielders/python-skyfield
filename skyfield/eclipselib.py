@@ -3,6 +3,8 @@
 
 from __future__ import division
 
+import numpy as np
+from jplephem.exceptions import OutOfRangeError
 from numpy import arcsin, byte
 from .constants import AU_KM, C_AUDAY, ERAD
 from .functions import angle_between, length_of
@@ -40,18 +42,21 @@ def lunar_eclipses(start_time, end_time, eph):
     # that a few minutes of difference in its position does not
     # meaningfully affect our eclipse predictions.
 
-    sdict = dict(((s.center, s.target), s.spk_segment) for s in eph.segments)
-    sun = sdict[0,10]
-    earth_barycenter = sdict[0,3]
-    earth = sdict[3,399]
-    moon = sdict[3,301]
+    sdict = {}
+    for s in eph.segments:
+        sdict.setdefault((s.center, s.target), []).append(s.spk_segment)
+    sun = _segment_function(sdict[0,10])
+    earth_barycenter = _segment_function(sdict[0,3])
+    barycenter_with_velocity = _segment_function(sdict[0,3], velocity=True)
+    earth = _segment_function(sdict[3,399])
+    moon = _segment_function(sdict[3,301])
 
     def f(t):
         jd, fr = t.whole, t.tdb_fraction
-        b, velocity = earth_barycenter.compute_and_differentiate(jd, fr)
-        e = earth.compute(jd, fr)
-        m = moon.compute(jd, fr)
-        s = sun.compute(jd, fr)
+        b, velocity = barycenter_with_velocity(jd, fr)
+        e = earth(jd, fr)
+        m = moon(jd, fr)
+        s = sun(jd, fr)
 
         earth_to_sun = s - b - e
         earth_to_moon = m - e
@@ -72,10 +77,10 @@ def lunar_eclipses(start_time, end_time, eph):
     t, y = find_maxima(start_time, end_time, f, num=4)
 
     jd, fr = t.whole, t.tdb_fraction
-    b = earth_barycenter.compute(jd, fr)
-    e = earth.compute(jd, fr)
-    m = moon.compute(jd, fr)
-    s = sun.compute(jd, fr)
+    b = earth_barycenter(jd, fr)
+    e = earth(jd, fr)
+    m = moon(jd, fr)
+    s = sun(jd, fr)
 
     earth_to_sun = s - b - e
     moon_to_earth = e - m
@@ -132,3 +137,30 @@ def lunar_eclipses(start_time, end_time, eph):
     }
 
     return t, code, details
+
+def _segment_function(segments, velocity=False):
+    """Use the raw segment method directly unless several segments compete."""
+    methods = [(s, s.compute_and_differentiate if velocity else s.compute)
+               for s in reversed(segments)]
+    if len(methods) == 1:
+        return methods[0][1]
+
+    def compute(jd, fr):
+        shape = (2, 3, len(jd)) if velocity else (3, len(jd))
+        result = np.empty(shape)
+        missing = np.ones(len(jd), dtype=bool)
+        for s, method in methods:
+            # Later segments take precedence. Keep the fractional day
+            # separate so we select the right segment near a boundary.
+            mask = missing & (s.start_jd - jd <= fr) & (fr <= s.end_jd - jd)
+            if mask.all():
+                return method(jd, fr)
+            if mask.any():
+                result[..., mask] = method(jd[mask], fr[mask])
+                missing[mask] = False
+        if missing.any():
+            message = 'some dates fall outside the segments for target {}'
+            raise OutOfRangeError(message.format(segments[0].target), missing)
+        return result
+
+    return compute
