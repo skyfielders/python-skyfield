@@ -3,7 +3,7 @@
 from __future__ import print_function, division
 
 from numpy import (add, append, argsort, bool_, concatenate, diff, flatnonzero,
-                   int8, issubdtype, linspace, multiply, reshape, sign)
+                   int8, issubdtype, linspace, nextafter, reshape, sign)
 from .constants import DAY_S
 EPSILON = 0.001 / DAY_S
 
@@ -17,6 +17,8 @@ def find_discrete(start_time, end_time, f, epsilon=EPSILON, num=12):
     yourself.
 
     """
+    if num < 3:
+        raise ValueError('num must be at least 3 to subdivide an interval')
     ts = start_time.ts
     jd0 = start_time.tt
     jd1 = end_time.tt
@@ -47,10 +49,6 @@ def find_discrete(start_time, end_time, f, epsilon=EPSILON, num=12):
 
 def _find_discrete(ts, jd, f, epsilon, num):
     """Algorithm core, for callers that already have a `jd` vector."""
-    end_mask = linspace(0.0, 1.0, num)
-    start_mask = end_mask[::-1]
-    o = multiply.outer
-
     while True:
         t = ts.tt_jd(jd)
         y = f(t)
@@ -65,11 +63,15 @@ def _find_discrete(ts, jd, f, epsilon, num):
         starts = jd[indices]
         ends = jd[indices + 1]
 
-        if (ends - starts).max() <= epsilon:
+        # A requested tolerance can be smaller than the distance between
+        # adjacent floating-point Julian dates. No further sample can fit.
+        if ((ends - starts <= epsilon) | (nextafter(starts, ends) == ends)).all():
             y = y[indices + 1]
             break
 
-        jd = o(starts, start_mask).flatten() + o(ends, end_mask).flatten()
+        # Subdivide the widths instead of weighting the two large Julian
+        # dates separately, which can round samples out of order.
+        jd = linspace(starts, ends, num, axis=1).ravel()
 
     return ts.tt_jd(ends), _fix_numpy_deprecation(y)
 
@@ -99,6 +101,8 @@ def find_maxima(start_time, end_time, f, epsilon=1.0 / DAY_S, num=12):
     # +1 -1    +1  0 -1    +1  0  0  0 -1    sd = sign(diff(y))
     # -2       -1 -1       -1  0  0 -1       diff(sign(diff(y))
 
+    if num < 3:
+        raise ValueError('num must be at least 3 to subdivide an interval')
     ts = start_time.ts
     jd0 = start_time.tt
     jd1 = end_time.tt
@@ -128,10 +132,6 @@ def find_maxima(start_time, end_time, f, epsilon=1.0 / DAY_S, num=12):
         real_step = (jd1 - jd0) / steps
         jd = linspace(jd0 - real_step, jd1 + real_step, steps + 2)
 
-    end_alpha = linspace(0.0, 1.0, num)
-    start_alpha = end_alpha[::-1]
-    o = multiply.outer
-
     while True:
         t = ts.tt_jd(jd)
         y = f(t)
@@ -139,7 +139,7 @@ def find_maxima(start_time, end_time, f, epsilon=1.0 / DAY_S, num=12):
         # Since we start with equal intervals, they all should fall
         # below epsilon at around the same time; so for efficiency we
         # only test the first pair.
-        if t[1] - t[0] <= epsilon:
+        if t[1] - t[0] <= epsilon or nextafter(jd[0], jd[1]) == jd[1]:
             jd, y = _identify_maxima(jd, y)
 
             # Filter out maxima that fell slightly outside our bounds.
@@ -169,7 +169,7 @@ def find_maxima(start_time, end_time, f, epsilon=1.0 / DAY_S, num=12):
         starts = jd[left]
         ends = jd[right]
 
-        jd = o(starts, start_alpha).flatten() + o(ends, end_alpha).flatten()
+        jd = linspace(starts, ends, num, axis=1).ravel()
         jd = _remove_adjacent_duplicates(jd)
 
     return ts.tt_jd(jd), _fix_numpy_deprecation(y)
