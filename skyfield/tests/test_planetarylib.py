@@ -289,3 +289,52 @@ def test_unloaded_bpc():
             'you have not yet loaded a binary PCK file'
             ' that has a segment for frame 31006'
         )
+
+def _load_moon_frame():
+    pc = PlanetaryConstants()
+    pc.read_text(load('moon_080317.tf'))
+    pc.read_text(load('pck00008.tpc'))
+    pc.read_binary(load('moon_pa_de421_1900-2050.bpc'))
+    return pc, pc.build_frame_named('MOON_ME_DE421')
+
+def test_moon_location_is_motionless_in_moon_frame():
+    ts = load.timescale()
+    t = ts.utc(2019, 12, 20, 11, 5)
+    pc, frame = _load_moon_frame()
+    p = pc.build_latlon_degrees(frame, 26.3, -46.8).at(t)
+    assert p.speed().m_per_s > 4.0  # the Moon's rotation, seen from the ICRF
+
+    r, v = p.frame_xyz_and_velocity(frame)
+    assert abs(v.m_per_s).max() < 1e-9
+
+    p2 = ICRF.from_time_and_frame_vectors(t, frame, r, v)
+    assert abs(p2.xyz.m - p.xyz.m).max() < 1e-6
+    assert abs(p2.velocity.m_per_s - p.velocity.m_per_s).max() < 1e-9
+
+def test_moon_frame_and_moon_location_angle_rates():
+    # Compare each rate with the change in the angle itself over the
+    # two minutes surrounding `t`.
+    ts = load.timescale()
+    minute = 1.0 / 24.0 / 60.0
+    t = ts.utc(2019, 12, 20, 11, [5, 35])
+    t0 = t - minute
+    t1 = t + minute
+
+    eph = load('de421.bsp')
+    earth, moon, sun = eph['earth'], eph['moon'], eph['sun']
+    pc, frame = _load_moon_frame()
+    site = pc.build_latlon_degrees(frame, 26.3, -46.8)
+
+    for vector, f in [
+            (earth - moon, frame),          # libration
+            (sun - (moon + site), site),    # altitude and azimuth
+    ]:
+        _, _, _, lat_rate, lon_rate, _ = vector.at(t).frame_latlon_and_rates(f)
+        lat0, lon0, _ = vector.at(t0).frame_latlon(f)
+        lat1, lon1, _ = vector.at(t1).frame_latlon(f)
+
+        want = (lat1.degrees - lat0.degrees) / (2.0 * minute)
+        assert abs(lat_rate.degrees.per_day - want).max() < 1e-4
+
+        want = (lon1.degrees - lon0.degrees) / (2.0 * minute)
+        assert abs(lon_rate.degrees.per_day - want).max() < 1e-4
