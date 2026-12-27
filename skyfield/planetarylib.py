@@ -172,6 +172,10 @@ class Frame(object):
             R = mxm(self._matrix, R)
         return R
 
+    def _dRdt_times_RT_at(self, t):
+        R, dRdt = self.rotation_and_rate_at(t)
+        return mxm(dRdt, _T(R))
+
     def rotation_and_rate_at(self, t):
         """Return rotation and rate matrices for this frame at time ``t``.
 
@@ -248,14 +252,23 @@ class PlanetTopos(VectorFunction):
 
     def rotation_at(self, t):
         """Compute the altazimuth rotation matrix for this location’s sky."""
-        R = mxmxm(
-            # TODO: Figure out how to produce this rotation directly
-            # from _position_au, to support situations where we were not
-            # given a latitude and longitude.  If that is not feasible,
-            # then at least cache the product of these first two matrices.
+        return mxm(self._altaz_matrix(), self._frame.rotation_at(t))
+
+    def _dRdt_times_RT_at(self, t):
+        A = self._altaz_matrix()
+        return mxmxm(A, self._frame._dRdt_times_RT_at(t), _T(A))
+
+    def _altaz_matrix(self):
+        # Build the constant matrix that rotates a vector from our
+        # body's reference frame into this location's altazimuth system.
+        #
+        # TODO: Figure out how to produce this rotation directly from
+        # _position_au, to support situations where we were not given a
+        # latitude and longitude.  If that is not feasible, then at
+        # least cache this matrix.
+        R = mxm(
             rot_y(_quartertau - self.latitude.radians),
             rot_z(_halftau - self.longitude.radians),
-            self._frame.rotation_at(t),
         )
         # TODO:
         # Can clockwise be turned into counterclockwise through any
