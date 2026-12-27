@@ -5,6 +5,19 @@ Changelog
 .. TODO After finding how to test TIRS reference frame, add it to changelog.
         And double-check the constellation boundaries array.
 
+Next version
+------------
+
+* Bugfix: the position methods
+  :meth:`~skyfield.positionlib.ICRF.frame_xyz_and_velocity()`,
+  :meth:`~skyfield.positionlib.ICRF.frame_latlon_and_rates()`, and
+  :meth:`~skyfield.positionlib.ICRF.from_time_and_frame_vectors()`
+  were ignoring the rotation of the Moon, or other body,
+  when given a planetary reference frame
+  or a location on the body’s surface,
+  so the velocities and rates of change they returned were wrong.
+  See :doc:`planetary`.
+
 -----------------
 Released versions
 -----------------
