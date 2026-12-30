@@ -2,14 +2,14 @@
 """An interface between Skyfield and the Python ``sgp4`` library."""
 
 from numpy import (
-    array, concatenate, identity, multiply, ones_like, repeat,
+    array, concatenate, identity, multiply, ones_like,
 )
 from sgp4 import omm
 from sgp4.api import SGP4_ERRORS, Satrec
 
 from .constants import AU_KM, DAY_S, T0, tau
 from .functions import _T, mxm, mxv, rot_x, rot_y, rot_z
-from .searchlib import _find_discrete, find_maxima
+from .searchlib import _find_discrete, find_maxima, find_minima
 from .timelib import compute_calendar_date
 from .vectorlib import VectorFunction
 
@@ -273,21 +273,25 @@ class EarthSatellite(VectorFunction):
         jdmax = tmax.tt[keepers]
         ones = ones_like(jdmax, 'uint8')
 
-        # Finally, find the rising and setting that bracket each maximum
-        # altitude.  We guess that the satellite will be back below the
-        # horizon in between each pair of adjancent maxima.
+        # Finally, find each rising and setting.  Between a maximum and the
+        # minimum next to it the altitude only climbs or only falls, so as
+        # long as the searches found every extremum, it can cross the
+        # horizon at most once.  A satellite in a high orbit can stay up
+        # for most of the time between two maxima and set only briefly, so
+        # we need to look at the minima themselves instead of guessing that
+        # it will be down halfway between the maxima.
+
+        tmin, _ = find_minima(t0, t1, altitude_at, half_second, 12)
 
         def below_horizon_at(t):
             cheat(t)
             return at(t).altaz()[0].degrees < altitude_degrees
 
-        # The `jdo` array are the times of maxima, with their averages
-        # in between them.  The start and end times are thrown in too,
-        # in case a rising or setting is lingering out between a maxima
-        # and the ends of our range.  Could this perhaps still miss a
-        # stubborn rising or setting near the ends?
-        doublets = repeat(concatenate(((t0.tt,), jdmax, (t1.tt,))), 2)
-        jdo = (doublets[:-1] + doublets[1:]) / 2.0
+        # The start and end times are thrown in too, in case a rising or
+        # setting is lingering out between them and the nearest extremum.
+
+        jdo = concatenate(((t0.tt,), tmax.tt, tmin.tt, (t1.tt,)))
+        jdo.sort()
 
         trs, rs = _find_discrete(t0.ts, jdo, below_horizon_at, half_second, 8)
 
