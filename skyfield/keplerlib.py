@@ -3,9 +3,10 @@ from __future__ import division
 import sys
 import math
 from numpy import (
-    abs, amax, amin, arange, arccos, arctan, array, atleast_1d,
-    clip, copy, copyto, cos, cosh, exp, full_like, log, ndarray, newaxis,
-    pi, power, repeat, sign, sin, sinh, sqrt, sum, tan, tanh, zeros_like,
+    abs, amax, amin, arange, arccos, arcsinh, arctan, array, atleast_1d,
+    cbrt, clip, copy, copyto, cos, cosh, exp, full_like, log, maximum,
+    minimum, ndarray, newaxis, pi, power, repeat, sign, sin, sinh, sqrt,
+    sum, tan, tanh, where, zeros_like,
 )
 from skyfield.constants import AU_KM, DAY_S, DEG2RAD
 from skyfield.functions import dots, length_of, mxv
@@ -196,8 +197,8 @@ class _KeplerOrbit(VectorFunction):
             E = eccentric_anomaly(eccentricity, M)
             v = true_anomaly_closed(eccentricity, E)
         elif eccentricity > 1.0:
-            E = eccentric_anomaly(eccentricity, M)
-            v = true_anomaly_hyperbolic(eccentricity, E)
+            H = hyperbolic_anomaly(eccentricity, M)
+            v = true_anomaly_hyperbolic(eccentricity, H)
         else:
             v = true_anomaly_parabolic(semilatus_rectum_au, gm_au3_d2, M)
 
@@ -290,6 +291,31 @@ def eccentric_anomaly(e, M):
             return E * sign_M
 
     raise ValueError('eccentric anomaly failed to converge')
+
+def hyperbolic_anomaly(e, M):
+    """Iterate to solve Kepler's hyperbolic equation e*sinh(H) - H = M."""
+    sign_M = sign(M)
+    M_abs = abs(M)
+    H = arcsinh(M_abs / e)
+    H_small = minimum(cbrt(6.0 * M_abs), M_abs / maximum(e - 1.0, 1e-15))
+    H = where(M_abs < 1.0, maximum(H, H_small), H)
+
+    for _ in range(30):
+        sh = sinh(H)
+        ch = cosh(H)
+        f = e * sh - H - M_abs
+        f1 = e * ch - 1.0
+        f2 = e * sh
+        dH = f / (f1 - 0.5 * f * (f2 / f1))
+        H_new = maximum(0.0, H - dH)
+        if (
+            (abs(H_new - H) <= 1e-14 * maximum(1.0, H_new))
+            | (abs(f) <= 1e-14 * maximum(1.0, e * sh + H + M_abs))
+        ).all():
+            return H_new * sign_M
+        H = H_new
+
+    raise ValueError('hyperbolic anomaly failed to converge')
 
 def true_anomaly_hyperbolic(e, E):
     """Calculates true anomaly from eccentricity and eccentric anomaly.

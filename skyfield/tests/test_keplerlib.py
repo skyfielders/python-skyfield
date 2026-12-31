@@ -293,3 +293,33 @@ def test_hyperbolic_polar():
 def test_equatorial_non_zero_longitude_of_ascending_node():
     check_orbit(p=300000, e=.3, i=0, Om=0, w=4, v=5,
                 p_eps=1e-2, e_eps=1e-8, i_eps=1e-15, w_eps=1e-7)
+
+
+def test_hyperbolic_from_mean_anomaly():
+    import math
+    ts = load.timescale()
+    t = ts.tdb_jd(2460000.5)
+
+    cases = [
+        (1.5, 0.0), (1.5, 1.5), (1.5, 2.5),
+        (1.5, -1.2), (3.36, 0.8), (1.001, 0.05),
+    ]
+    for e, H_true in cases:
+        M_rad = e * math.sinh(H_true) - H_true
+        v_true = 2.0 * math.atan(
+            math.sqrt((e + 1.0) / (e - 1.0)) * math.tanh(H_true / 2.0)
+        )
+        q = 1.2
+        k = KeplerOrbit._from_mean_anomaly(
+            semilatus_rectum_au=q * (1.0 + e),
+            eccentricity=e,
+            inclination_degrees=20.0,
+            longitude_of_ascending_node_degrees=30.0,
+            argument_of_perihelion_degrees=40.0,
+            mean_anomaly_degrees=math.degrees(M_rad),
+            epoch=t,
+            gm_km3_s2=GM_SUN,
+        )
+        v_got = k.elements_at_epoch.true_anomaly.radians
+        v_got = ((v_got + pi) % (2.0 * pi)) - pi
+        assert abs(v_got - v_true) < 1e-10
