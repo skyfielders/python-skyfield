@@ -161,6 +161,31 @@ def test_satellite_events_on_several_satellites():
         1,
     )
 
+    # Issue #1017 (comment): a satellite in a high orbit can be up for most
+    # of the time between two culminations, and set only briefly.
+
+    t0 = ts.utc(2024, 12, 7, 12, 35)
+    t1 = ts.utc(2024, 12, 9, 12, 35)
+    topos = wgs84.latlon(53.0, 5.0)
+    horizon = 0.0
+    run_sat(
+        'PROBA-3',
+        '1 99991U 24999A   24340.44722222  .00000010  00000-0  52554-3 0  0017',
+        '2 99991  59.0000 142.9829 8111000 188.0000 000.0000 01.22265304000001',
+        9,
+    )
+
+    t0 = ts.utc(2026, 12, 30)
+    t1 = ts.utc(2026, 12, 31)
+    topos = wgs84.latlon(-10.78, -108.54)
+    horizon = 5.0
+    run_sat(
+        'GSAT0213 (GALILEO 17)',
+        '1 41861U 16069C   26362.71172698 -.00000022  00000+0  00000+0 0  9995',
+        '2 41861  55.6302  95.7070 0003094 292.4782  67.4969  1.70474783 62832',
+        6,
+    )
+
 def test_earth_satellite_pass_very_close_to_start_time():
     ts = load.timescale()
     t0 = ts.utc(2024, 9, 5)
