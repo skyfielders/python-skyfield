@@ -2,6 +2,8 @@
 """Simple distance, velocity, and angle support for Skyfield.
 
 """
+from math import copysign as scalar_copysign
+
 import numpy as np
 from numpy import abs, copysign, isnan
 from types import MethodType
@@ -476,6 +478,10 @@ def _sexagesimalize_to_float(value):
 
     """
     sign = np.sign(value)
+    if sign.ndim:
+        sign = np.where(sign == 0.0, copysign(1.0, value), sign)
+    elif sign == 0.0:
+        sign = scalar_copysign(1.0, value)
     n = abs(value)
     minutes, seconds = divmod(n * 3600.0, 60.0)
     units, minutes = divmod(minutes, 60.0)
