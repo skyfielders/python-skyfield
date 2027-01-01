@@ -1,5 +1,11 @@
 from skyfield.curvelib import Splines, build_spline_given_ends
 
+def test_integer_endpoints_with_array_arguments():
+    from numpy import array
+
+    curve = Splines(build_spline_given_ends(1, 1, 2, 4, 16, 8))
+    assert tuple(curve(array([2.0, 3.0]))) == (4.0, 9.0)
+
 def test_spline_and_derivative():
     parameters = 10, 12, 2.0, 3.0, 5.0, 7.0
     x = 8.0, 9.0, 10.0, 11.0, 12.0
