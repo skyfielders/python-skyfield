@@ -1,7 +1,7 @@
 """Basic operations that are needed repeatedly throughout Skyfield."""
 
 from numpy import (
-    arctan2, array, cos, einsum, finfo, float64,
+    arctan2, array, broadcast_to, cos, einsum, finfo, float64,
     full_like, hypot, load, nan, rollaxis, sin, sqrt, where,
 )
 from pkgutil import get_data
@@ -122,7 +122,11 @@ def from_spherical(r, theta, phi):
 
     """
     rxy = r * cos(theta)
-    return array((rxy * cos(phi), rxy * sin(phi), r * sin(theta)))
+    x = rxy * cos(phi)
+    z = r * sin(theta)
+    if z.shape != x.shape:
+        z = broadcast_to(z, x.shape)
+    return array((x, rxy * sin(phi), z))
 
 # Support users who might have imported these under their old names.
 # I'm not sure why I called what are clearly spherical coordinates "polar".
