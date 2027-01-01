@@ -1,5 +1,5 @@
 
-from numpy import sqrt
+from numpy import hypot
 from .functions import length_of
 
 def _derive_stereographic():
@@ -49,23 +49,20 @@ def build_stereographic_projection(center):
     else:
         c = u
     x_c, y_c, z_c = c
+    horizontal = hypot(x_c, y_c)
+    if horizontal:
+        cos_lon, sin_lon = x_c / horizontal, y_c / horizontal
+    else:
+        # At either pole choose the orientation approached at longitude zero.
+        cos_lon, sin_lon = 1.0, 0.0
 
     def project(position):
         p = position.xyz.au
         u = p / length_of(p)
         x, y, z = u
-#        x_out = (x*y_c/sqrt(x_c**2 + y_c**2) - x_c*y/sqrt(x_c**2 + y_c**2))/(x*x_c*sqrt(-z_c**2 + 1)/sqrt(x_c**2 + y_c**2) + y*y_c*sqrt(-z_c**2 + 1)/sqrt(x_c**2 + y_c**2) + z*z_c + 1)
-#        y_out = (-x*x_c*z_c/sqrt(x_c**2 + y_c**2) - y*y_c*z_c/sqrt(x_c**2 + y_c**2) + z*sqrt(-z_c**2 + 1))/(x*x_c*sqrt(-z_c**2 + 1)/sqrt(x_c**2 + y_c**2) + y*y_c*sqrt(-z_c**2 + 1)/sqrt(x_c**2 + y_c**2) + z*z_c + 1)
-#        return x_out, y_out
-
-        t0 = 1/sqrt(x_c**2 + y_c**2)
-        t1 = x*x_c
-        t2 = sqrt(-z_c**2 + 1)
-        t3 = t0*t2
-        t4 = y*y_c
-        t5 = 1/(t1*t3 + t3*t4 + z*z_c + 1)
-        t6 = t0*z_c
-
-        return t0*t5*(x*y_c - x_c*y), -t5*(t1*t6 - t2*z + t4*t6)
+        scale = 1 / (1 + x*x_c + y*y_c + z*z_c)
+        east = y*cos_lon - x*sin_lon
+        north = z*horizontal - z_c*(x*cos_lon + y*sin_lon)
+        return -east*scale, north*scale
 
     return project
