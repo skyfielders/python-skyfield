@@ -24,7 +24,8 @@ class Splines(object):
         coefficients = iter(self.coefficients)
         value = next(coefficients)[i]
         for c in coefficients:
-            value *= t
+            # Let the first product promote an integer coefficient to float.
+            value = value * t
             value += c[i]
         return value
 
