@@ -139,7 +139,9 @@ line of code:
     After filtering, there are 93 stars
 
 You can use this dataframe to build a :class:`~skyfield.starlib.Star`
-object that will compute the positions of all 93 stars at once.
+object that will compute the positions of all 93 stars at once.  You
+can use ``bright_stars[0]`` to select a single star or ``bright_stars[:10]``
+to select a subset.  Either result can be passed to ``observe()``.
 
 .. testcode::
 
