@@ -86,6 +86,19 @@ def test_angle_array_strs():
     assert d.dstr(format='{0} {1} {2} {3} {4} {5}', places=6) == [
         ' 7 30 0 0 6', 'nan', '- 195 0 0 0 6']
 
+def test_signed_zero_sexagesimal():
+    import numpy as np
+
+    for key, method in [('degrees', 'signed_dms'), ('hours', 'signed_hms')]:
+        angle = Angle(**{key: array([0.0, -0.0, 0.5, -0.5])})
+        sign, whole, minutes, seconds = getattr(angle, method)()
+        assert sign.tolist() == [1, -1, 1, -1]
+        assert whole.tolist() == [0, 0, 0, 0]
+        assert minutes.tolist() == [0, 0, 30, 30]
+        assert seconds.tolist() == [0, 0, 0, 0]
+        assert getattr(Angle(**{key: -0.0}), method)()[0] == -1
+        assert np.isnan(getattr(Angle(**{key: nan}), method)()[0])
+
 def test_angle_sexagesimal_args():
     assert str(Angle(degrees=(90,))) == '''90deg 00' 00.0"'''
     assert str(Angle(hours=(12,))) == '''12h 00m 00.00s'''
