@@ -4,6 +4,15 @@ from skyfield.geometry import intersect_line_and_sphere
 def a(*args):
     return array(args)
 
+def test_shared_start_for_ellipsoid_rays():
+    from skyfield.geometry import line_and_ellipsoid_intersection
+
+    start = a(2., 0., 0.)
+    directions = a([-1., -2.], [0., 0.], [0., 0.])
+    radii = a(1., 1., 1.)
+    result = line_and_ellipsoid_intersection(start, directions, radii)
+    assert result.tolist() == [[1., 1.], [0., 0.], [0., 0.]]
+
 def test_intersect_line_and_sphere():
     near, far = intersect_line_and_sphere(a(1000, 0, 0), a(2, 0, 0), 1)
     assert near == 1.0

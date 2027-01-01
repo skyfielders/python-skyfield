@@ -1,6 +1,6 @@
 """Routines solving basic geometric problems in astronomy."""
 
-from .functions import dots, length_of, nan, sqrt_nan, where
+from .functions import _to_array, dots, length_of, nan, sqrt_nan, where
 
 def intersect_line_and_sphere(endpoint, center, radius):
     """Compute distance to intersections of a line and a sphere.
@@ -37,7 +37,15 @@ def line_and_ellipsoid_intersection(line_start, line_direction, radii):
 
     """
     # Based on `surfpt.f` from the SPICE Toolkit.
-    if len(getattr(line_start, 'shape', ())) > 1:
+    # Keep xyz on the leading axis if just one argument is a batch.
+    line_start = _to_array(line_start)
+    line_direction = _to_array(line_direction)
+    if line_start.ndim != line_direction.ndim:
+        if line_start.ndim == 1:
+            line_start = line_start[:, None]
+        else:
+            line_direction = line_direction[:, None]
+    if line_start.ndim > 1:
         radii = radii.reshape((3, 1))
 
     # Scale coordinates so the ellipsoid becomes the unit sphere.
