@@ -1,5 +1,7 @@
 """Python class for a distant object with, at most, proper motion."""
 
+from copy import copy
+
 from numpy import array, cos, empty, isnan, outer, sin, where
 from .constants import AU_KM, ASEC2RAD, C, C_AUDAY, DAY_S, T0
 from .functions import length_of
@@ -93,6 +95,36 @@ class Star(object):
             elif value:
                 opts.append('{0}={1!r}'.format(name, value))
         return 'Star({0})'.format(', '.join(opts))
+
+    def __getitem__(self, index):
+        """Select a star or a subset of stars from an array of stars."""
+        if self._position_au.ndim == 1:
+            raise TypeError('this is a single Star, not an array')
+
+        def select(value):
+            return value[index] if getattr(value, 'shape', None) else value
+
+        def angle(a):
+            result = Angle(radians=select(a.radians), preference=a.preference,
+                           signed=a.signed)
+            # Preserve the original values without a round trip through radians.
+            for name in 'hours', 'degrees':
+                if name in a.__dict__:
+                    setattr(result, name, select(getattr(a, name)))
+            return result
+
+        star = copy(self)
+        star.ra = angle(self.ra)
+        star.dec = angle(self.dec)
+        for name in ('ra_mas_per_year', 'dec_mas_per_year', 'parallax_mas',
+                     'radial_km_per_s', 'epoch'):
+            setattr(star, name, select(getattr(self, name)))
+
+        # Keep the computed vectors, including the fallback distance for
+        # stars whose catalog parallax is NaN.
+        star._position_au = self._position_au[:, index]
+        star._velocity_au_per_d = self._velocity_au_per_d[:, index]
+        return star
 
     @classmethod
     def from_dataframe(cls, df):
