@@ -4,6 +4,16 @@ from numpy import array
 from skyfield.constants import tau
 from skyfield.functions import from_spherical, _reconcile
 
+def test_stereographic_polar_center():
+    from skyfield.positionlib import ICRF
+    from skyfield.projections import build_stereographic_projection
+
+    for sign in (-1.0, 1.0):
+        center = ICRF(array([0.0, 0.0, sign]))
+        project = build_stereographic_projection(center)
+        assert project(center) == (0.0, 0.0)
+        assert project(ICRF(array([1.0, 0.0, 0.0]))) == (0.0, -sign)
+
 def test_right():
     dx, dy, dz = from_spherical(1, 0, 0) - [1, 0, 0]
     assert abs(dx) < 1e-15
