@@ -270,12 +270,16 @@ or a NumPy array of floats"""
 class Angle(Unit):
 
     def __init__(self, angle=None, radians=None, degrees=None, hours=None,
-                 preference=None, signed=False):
+                 preference=None, signed=None):
 
         if angle is not None:
             if not isinstance(angle, Angle):
                 raise ValueError(_instantiation_instructions)
             self.radians = angle.radians
+            if preference is None:
+                preference = angle.preference
+            if signed is None:
+                signed = angle.signed
         elif radians is not None:
             self.radians = _to_array(radians)
         elif degrees is not None:
@@ -284,11 +288,13 @@ class Angle(Unit):
         elif hours is not None:
             self.hours = hours = _to_array(_unsexagesimalize(hours))
             self.radians = hours / 24.0 * tau
+        else:
+            raise ValueError(_instantiation_instructions)
 
         self.preference = (preference if preference is not None
                            else 'hours' if hours is not None
                            else 'degrees')
-        self.signed = signed
+        self.signed = bool(signed)
 
     @classmethod
     def from_degrees(cls, degrees, signed=False):

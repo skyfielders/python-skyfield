@@ -216,3 +216,21 @@ def test_converting_velocity_with_astropy():
     value2 = velocity.to(u.km / u.s)
     epsilon = 1e-6
     assert abs(value1 - value2.value) < epsilon
+
+def test_angle_requires_a_value():
+    with assert_raises(ValueError):
+        Angle()
+
+def test_angle_copy_preserves_preference_and_signed():
+    hours = Angle(angle=Angle(hours=12.0))
+    assert hours.preference == 'hours'
+    assert hours.hms() == (12.0, 0.0, 0.0)
+
+    signed = Angle(angle=Angle(degrees=91.0, signed=True))
+    assert str(signed) == '''+91deg 00' 00.0"'''
+
+    # Explicit arguments still override the copied angle.
+    overridden = Angle(angle=Angle(hours=12.0), preference='degrees',
+                       signed=True)
+    assert overridden.preference == 'degrees'
+    assert overridden.signed is True
